@@ -1832,105 +1832,26 @@ link('manifest',URL.createObjectURL(new Blob([JSON.stringify(m)],{type:'applicat
 })();</script>
 <script>
 (function(){
-var q=function(s){return document.querySelector(s)},enc=new TextEncoder(),dec=new TextDecoder();
-function b64(a){var s='';new Uint8Array(a).forEach(function(c){s+=String.fromCharCode(c)});return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
-function un(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),function(c){return c.charCodeAt(0)})}
-function key(pw,salt){return crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveKey']).then(function(k){return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:250000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])})}
-var card=document.createElement('div');card.className='card';
-card.innerHTML='<h2>Image, expiry and password</h2><label>Choose or paste an image (up to 2 MB)<input type="file" id="x-img" accept="image/png,image/jpeg,image/webp,image/gif"></label><label>Or a link<input type="url" id="x-url" placeholder="https://example.com"></label><label>Expires (optional)<input type="datetime-local" id="x-exp"></label><label>Password (optional)<input type="password" id="x-pw" autocomplete="new-password"></label><button type="button" class="primary" id="x-go">Make QR</button><p class="hint" id="x-msg" role="status"></p>';
-card.style.cssText='display:grid;gap:10px';
+var q=function(s){return document.querySelector(s)};
+var card=document.createElement('div');card.className='card';card.style.cssText='display:grid;gap:10px';
+card.innerHTML='<h2>Image to QR</h2><label>Choose or paste an image (up to 2 MB)<input type="file" id="x-img" accept="image/png,image/jpeg,image/webp,image/gif"></label><button type="button" class="primary" id="x-go">Make QR</button><p class="hint" id="x-msg" role="status"></p>';
 var cols=q('#p-create .cols');cols.parentNode.insertBefore(card,cols);
 function say(t){q('#x-msg').textContent=t}
 function upload(f){
   if(f.size>2097152)return Promise.reject(Error('Choose an image under 2 MB.'));
   if(!window.sb)return Promise.reject(Error('Image upload needs an internet connection.'));
   var name=crypto.randomUUID()+'.'+f.type.split('/')[1],b=window.sb.storage.from('qr-images');
-  return b.upload(name,f,{contentType:f.type}).then(function(r){if(r.error)throw Error('Upload failed: '+r.error.message);return b.getPublicUrl(name).data.publicUrl})}
+  return b.upload(name,f,{contentType:f.type}).then(function(r){if(r.error)throw Error(/bucket not found/i.test(r.error.message)?'Image storage is not set up yet. Run setup-image-upload.sql in Supabase.':'Upload failed: '+r.error.message);return b.getPublicUrl(name).data.publicUrl})}
 q('#x-go').addEventListener('click',function(){
-  var f=q('#x-img').files[0],u=q('#x-url').value.trim(),ex=q('#x-exp').value,pw=q('#x-pw').value,e=ex?new Date(ex).getTime():0;
-  if(!f&&!u)return say('Add an image or a link.');
-  if(u&&!/^https?:\/\//i.test(u))u='https://'+u;
-  if(e&&e<=Date.now())return say('Pick an expiry time in the future.');
-  if((e||pw)&&!/^https?:$/.test(location.protocol))return say('Put this site online first. Expiry and password links open through it.');
-  say('Working…');
-  (f?upload(f):Promise.resolve(u)).then(function(t){
-    if(!e&&!pw)return t;
-    var data=JSON.stringify({u:t,e:e}),base=location.href.split('#')[0]+'#g=';
-    if(!pw)return base+b64(enc.encode(JSON.stringify({d:data})));
-    var s=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-    return key(pw,s).then(function(k){return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},k,enc.encode(data))}).then(function(c){return base+b64(enc.encode(JSON.stringify({s:b64(s),i:b64(iv),c:b64(c)})))})
-  }).then(function(link){
+  var f=q('#x-img').files[0];if(!f)return say('Choose an image first.');
+  say('Uploading…');
+  upload(f).then(function(link){
     q('#type-seg button').click();var i=q('#f-url');i.value=link;i.dispatchEvent(new Event('input',{bubbles:true}));say('Your QR code is ready in the preview.')
   }).catch(function(x){say(x.message)})});
-function gate(){
-  if(location.hash.indexOf('#g=')!==0)return;
-  var o=document.createElement('div');o.className='crop-ov';o.style.zIndex=1000;o.style.background='#17140A';
-  o.innerHTML='<div class="crop-box"><h3>Protected QR link</h3><p></p><input type="password" aria-label="Password" hidden><button type="button" class="primary" hidden>Open</button></div>';
-  document.body.append(o);
-  var p=o.querySelector('p'),inp=o.querySelector('input'),btn=o.querySelector('button');
-  function go(t){var d=JSON.parse(t);if(d.e&&Date.now()>d.e){p.textContent='This QR code has expired.';(inp.closest('.pw')||inp).hidden=btn.hidden=true;return}
-    if(!/^https?:\/\//i.test(d.u))throw Error();location.replace(d.u)}
-  try{
-    var g=JSON.parse(dec.decode(un(location.hash.slice(3))));
-    if(g.d)return go(g.d);
-    p.textContent='Enter the password to continue.';inp.hidden=btn.hidden=false;setTimeout(function(){var w=inp.closest('.pw');if(w)w.hidden=false});
-    btn.onclick=function(){key(inp.value,un(g.s)).then(function(k){return crypto.subtle.decrypt({name:'AES-GCM',iv:un(g.i)},k,un(g.c))}).then(function(r){go(dec.decode(r))}).catch(function(){p.textContent='Wrong password. Try again.'})};
-    inp.onkeydown=function(ev){if(ev.key==='Enter')btn.click()};
-  }catch(x){p.textContent='This link is damaged.'}
-}
 var file=q('#x-img');
 file.addEventListener('change',function(){if(file.files[0])q('#x-go').click()});
 document.addEventListener('paste',function(e){if(q('#p-create').hidden)return;var f=[].find.call(e.clipboardData.files,function(f){return /^image\/(png|jpeg|webp|gif)$/.test(f.type)});if(!f)return;e.preventDefault();var d=new DataTransfer();d.items.add(f);file.files=d.files;q('#x-go').click()});
-window.addEventListener('hashchange',gate);gate();
 })();
 </script>
-<style>
-.pw{position:relative;display:block}.pw input{width:100%;padding-right:48px!important}
-.pw button.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none!important;border:0!important;box-shadow:none;padding:6px;line-height:0;color:inherit}
-#cal{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
-#cal .box{background:#fff;color:#222;border-radius:28px;padding:22px;width:min(380px,100%);max-height:100%;overflow:auto;display:grid;gap:14px}
-#cal h3{margin:0;font-size:24px;color:#222!important}#cal .top{display:flex;gap:10px}#cal select{width:auto;background:#f4f5f7!important;color:#222!important;border:0!important}
-#cal .grid{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:13px;font-weight:700;gap:4px}
-#cal .grid button{background:none!important;color:#222!important;border:0!important;box-shadow:none;padding:8px 0;min-width:0;justify-content:center;border-radius:8px}
-#cal .grid .sun{color:#d97f00!important}#cal .grid button:disabled{opacity:.25}
-#cal .grid button[aria-pressed=true]{background:#FBB03B!important;color:#222!important}
-#cal .ok{justify-self:center;background:#FBB03B!important;color:#222!important;border:0!important;padding:12px 48px}
-#cal .acts{display:flex;gap:8px;justify-content:center}
-</style>
-<script>
-(function(){
-var svg=function(off){return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'+(off?'<path d="M4 4l16 16"/>':'')+'</svg>'};
-function eye(i){var w=document.createElement('span');w.className='pw';i.parentNode.insertBefore(w,i);w.append(i);
-  var b=document.createElement('button');b.type='button';b.className='eye';w.append(b);
-  function set(s){i.type=s?'text':'password';b.innerHTML=svg(s);b.setAttribute('aria-label',s?'Hide password':'Show password')}
-  set(false);b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();set(i.type==='password')});
-  if(i.closest('.crop-ov'))w.hidden=i.hidden}
-document.querySelectorAll('input[type=password]').forEach(eye);
-var inp=document.querySelector('#x-exp');if(!inp)return;
-inp.type='hidden';
-var open=document.createElement('button');open.type='button';open.textContent='Select date';inp.parentNode.after(open);
-inp.parentNode.firstChild.textContent='Expires (optional)';
-var M='January February March April May June July August September October November December'.split(' ');
-function two(n){return (n<10?'0':'')+n}
-open.addEventListener('click',function(){
-  var now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate()),sel=inp.value?new Date(inp.value):null,v=sel||today,m=v.getMonth(),y=v.getFullYear();
-  if(sel)sel.setHours(0,0,0,0);
-  var o=document.createElement('div');o.id='cal';
-  o.innerHTML='<div class="box" role="dialog" aria-modal="true" aria-label="Select date"><h3>Select Date</h3><div class="top"><select aria-label="Month"></select><select aria-label="Year"></select></div><div class="grid"></div><button type="button" class="ok">Confirm</button><div class="acts"><button type="button">No expiry</button><button type="button">Cancel</button></div></div>';
-  var ms=o.querySelectorAll('select'),g=o.querySelector('.grid');
-  M.forEach(function(n,i){ms[0].add(new Option(n,i))});for(var k=now.getFullYear();k<=now.getFullYear()+10;k++)ms[1].add(new Option(k,k));
-  function draw(){ms[0].value=m;ms[1].value=y;g.innerHTML='';
-    'SUN MON TUE WED THU FRI SAT'.split(' ').forEach(function(d,i){var s=document.createElement('span');s.textContent=d;if(!i)s.className='sun';g.append(s)});
-    var first=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate();
-    for(var i=0;i<first;i++)g.append(document.createElement('span'));
-    for(var d=1;d<=n;d++){(function(dt){var b=document.createElement('button');b.type='button';b.textContent=two(dt.getDate());if(!dt.getDay())b.className='sun';b.disabled=dt<today;b.setAttribute('aria-pressed',!!sel&&+sel===+dt);b.onclick=function(){sel=dt;draw()};g.append(b)})(new Date(y,m,d))}}
-  ms[0].onchange=function(){m=+ms[0].value;draw()};ms[1].onchange=function(){y=+ms[1].value;draw()};
-  function close(){o.remove();open.focus()}
-  function put(d){inp.value=d?d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+'T23:59':'';open.textContent=d?two(d.getDate())+' '+M[d.getMonth()]+' '+d.getFullYear():'Select date';close()}
-  var bs=o.querySelectorAll('.acts button');bs[0].onclick=function(){put(null)};bs[1].onclick=close;
-  o.querySelector('.ok').onclick=function(){if(sel)put(sel);else close()};
-  o.addEventListener('click',function(e){e.stopPropagation();if(e.target===o)close()});
-  document.body.append(o);draw()});
-})();
-</script>
+
 </body></html>
