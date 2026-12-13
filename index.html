@@ -1557,11 +1557,18 @@ function loadReviews(){
   renderReviews();
   if(!window.sb){toast('Reviews couldn’t load. Check your connection.','bad');return}
   sb.from('reviews').select('name,stars,text').order('created_at',{ascending:false}).limit(1000).then(function(r){
-    if(r.error){toast('Reviews couldn’t load.','bad');return}
+    if(r.error){toast(rvWhy(r.error),'bad');return}
     REVIEWS=r.data;renderReviews();
   });
 }
 var rvStar=0;
+function rvWhy(e){var m=String((e&&(e.message||e.details))||''),c=String((e&&e.code)||'');
+  try{console.error('Reviews error',e)}catch(x){}
+  if(/row-level security|permission denied/i.test(m)||c==='42501')return 'Reviews are blocked by the database permissions (code '+(c||'42501')+').';
+  if(c==='42P01'||c==='PGRST205'||/does not exist|schema cache/i.test(m))return 'The reviews table was not found in the database.';
+  if(c==='23514'||/check constraint/i.test(m))return 'The database rejected the review (check the name and text length).';
+  if(/failed to fetch|network|load failed/i.test(m))return 'Could not reach the reviews server. Check your connection.';
+  return 'Server said: '+(m||c||'unknown error');}
 function starText(n){return '★★★★★'.slice(0,n)+'☆☆☆☆☆'.slice(n)}
 function paintPick(){$$('#rv-pick button').forEach(function(b,i){b.textContent=i<rvStar?'★':'☆';b.setAttribute('aria-pressed',i+1===rvStar)})}
 [1,2,3,4,5].forEach(function(n){$('#rv-pick').append(el('button',{type:'button','aria-label':n+' out of 5',onclick:function(){rvStar=n;paintPick()}},'☆'))});
@@ -1579,15 +1586,21 @@ function renderReviews(){
   });
 }
 $('#rv-add').addEventListener('click',function(){
-  var n=$('#rv-name').value.trim().replace(/^@+/,'').trim(),t=$('#rv-text').value.trim();
-  if(!rvStar||!n||!t){toast('Add a rating, name and review.','bad');return}
-  if(!window.sb){toast('Reviews aren’t available right now.','bad');return}
+  var n=$('#rv-name').value.trim().replace(/^@+/,'').trim().slice(0,40),t=$('#rv-text').value.trim().slice(0,400);
+  if(!rvStar){toast('Tap a star to rate first.','bad');return}
+  if(!n){toast('Please type your name.','bad');return}
+  if(!t){toast('Please write your review.','bad');return}
+  if(!window.sb){toast('Reviews aren’t available right now. Reload the page and try again.','bad');return}
   var btn=$('#rv-add');btn.disabled=true;
-  sb.from('reviews').insert({name:n,stars:rvStar,text:t}).then(function(r){
-    btn.disabled=false;
-    if(r.error){toast('Your review couldn’t be posted. Try again.','bad');return}
-    $('#rv-text').value='';$('#rv-name').value='@';rvStar=0;paintPick();loadReviews();toast('Review added');
-  });
+  var done=function(){btn.disabled=false};
+  var p;try{p=sb.from('reviews').insert({name:n,stars:rvStar,text:t})}catch(e){done();toast(rvWhy(e),'bad');return}
+  p.then(function(r){
+    done();
+    if(r.error){toast(rvWhy(r.error),'bad');return}
+    REVIEWS=[{name:n,stars:rvStar,text:t}].concat(REVIEWS);renderReviews();
+    $('#rv-text').value='';$('#rv-name').value='@';rvStar=0;paintPick();toast('Thank you! Your review was added.');
+    setTimeout(loadReviews,800);
+  },function(e){done();toast(rvWhy(e),'bad')});
 });
 
 /* ---------- compare + health check ---------- */
