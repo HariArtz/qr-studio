@@ -6,7 +6,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>window.sb=window.supabase?window.supabase.createClient('https://aimbhssyfpjvtbwqjslu.supabase.co','sb_publishable_ri2jVgGOj33BtBJK-EmK4w_G76NMbzl',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}):null;</script>
 <style>
 /* Layout: a white sheet down the middle of a yellow backdrop cut by diagonal white bands. Slanted yellow hero and footer, big lead-in headings, round ringed action buttons. Single bright theme by design. */
@@ -1567,7 +1567,7 @@ function rvWhy(e){var m=String((e&&(e.message||e.details))||''),c=String((e&&e.c
   if(/row-level security|permission denied/i.test(m)||c==='42501')return 'Reviews are blocked by the database permissions (code '+(c||'42501')+').';
   if(c==='42P01'||c==='PGRST205'||/does not exist|schema cache/i.test(m))return 'The reviews table was not found in the database.';
   if(c==='23514'||/check constraint/i.test(m))return 'The database rejected the review (check the name and text length).';
-  if(/failed to fetch|network|load failed/i.test(m))return 'Could not reach the reviews server. Check your connection.';
+  if(/failed to fetch|network|load failed/i.test(m))var fr=false;try{fr=window.top!==window.self}catch(x){fr=true}if(fr)return 'This preview blocks the reviews server. Open the page in a normal browser tab (Chrome, Safari) and try again.';if(navigator.onLine===false)return 'You appear to be offline. Connect to the internet and try again.';try{console.warn('Reviews: the request to Supabase got no answer. Owner: check the project is not paused (Supabase dashboard > Restore project) and the URL in Settings > API matches the one in this page.')}catch(x){}return 'Could not reach the reviews server. Please try again in a moment.';
   return 'Server said: '+(m||c||'unknown error');}
 function starText(n){return '★★★★★'.slice(0,n)+'☆☆☆☆☆'.slice(n)}
 function paintPick(){$$('#rv-pick button').forEach(function(b,i){b.textContent=i<rvStar?'★':'☆';b.setAttribute('aria-pressed',i+1===rvStar)})}
